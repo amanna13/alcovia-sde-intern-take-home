@@ -1,0 +1,30 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+  sequence:
+    useMaxWidth: true
+---
+flowchart LR
+  subgraph Pristine["data/ supplied dataset, read-only"]
+    D1["students.json, parents.json, coaches.json, roadmaps.json"]
+    D2["sessions.json, progress_logs.json, faqs.json, meta.json"]
+  end
+
+  subgraph Runtime["store/ runtime state"]
+    S1["sessions.json"]
+    S2["actions_log.jsonl"]
+    S3["idempotency.json"]
+    S4["*.bak backups"]
+  end
+
+  D1 -->|"seed on first start; full restore on POST /reset"| Runtime
+  D2 -->|"seed on first start; full restore on POST /reset"| Runtime
+
+  Temp["temp file in store/ + fsync"] -->|"atomic rename REPLACE_EXISTING"| S1
+  S1 -->|"previous version copied before replace"| S4
+  S1 -->|"read failure falls back to .bak"| S4
+
+  Write["action success"] -->|"single fsynced JSON line, serialized by StorageLock"| S2
+  Action["action with Idempotency-Key"] -->|"pending before mutation, completed after audit"| S3
+  Reset["POST /reset"] -->|"re-copy dataset, delete log and idempotency, clean temp files"| Runtime

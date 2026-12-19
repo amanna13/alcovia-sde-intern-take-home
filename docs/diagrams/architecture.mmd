@@ -1,0 +1,40 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+  sequence:
+    useMaxWidth: true
+---
+flowchart LR
+  Client["Client / AI model"] -->|"POST /tools/{tool_name}"| Controller["ToolController"]
+  Client -->|"GET /tools"| Controller
+  Client -->|"POST /reset"| Controller
+
+  Controller --> Registry["ToolRegistry (schemas)"]
+  Controller --> Dispatcher["ToolDispatcher"]
+  Controller --> Store
+
+  Dispatcher --> Auth["AuthorizationService"]
+  Dispatcher --> Read["ReadToolsService"]
+  Dispatcher --> Executor["ActionExecutor"]
+
+  Read --> Auth
+  Read --> FAQ["FaqSearchService"]
+  Read --> Clock["AppClock (meta.json)"]
+  Read --> Store
+
+  Executor --> Guard["ActionGuard"]
+  Executor --> Idem["IdempotencyService"]
+  Executor --> Audit["AuditService"]
+  Executor --> Store
+
+  Guard --> Auth
+  Guard --> Clock
+  Guard --> Audit
+  Guard --> Store
+
+  Audit --> Store
+  Store["JsonDataStore + StorageLock"]
+
+  Store --> Pristine["data/ (pristine seed, never written)"]
+  Store --> Runtime["store/ (sessions.json, actions_log.jsonl, idempotency.json, .bak)"]

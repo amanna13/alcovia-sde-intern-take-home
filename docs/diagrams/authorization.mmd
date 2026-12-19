@@ -1,0 +1,15 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+---
+flowchart LR
+  Req["caller_id + role"] --> Role{"Role exactly teen, parent or coach?"}
+  Role -->|No| F1["forbidden (generic)"]
+  Role -->|Yes| Exists{"Identity exists in role's dataset?"}
+  Exists -->|No| F2["forbidden (generic)"]
+  Exists -->|Yes| Caller["Authenticated Caller"]
+  Caller --> Student{"Requested student in caller's scope?"}
+  Student -->|Unknown id| NF["not_found"]
+  Student -->|Other's id| F3["forbidden"]
+  Student -->|Allowed| Proceed["Tool executes"]

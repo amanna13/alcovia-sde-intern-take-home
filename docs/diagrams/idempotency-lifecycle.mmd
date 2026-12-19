@@ -1,0 +1,17 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+  sequence:
+    useMaxWidth: true
+---
+stateDiagram-v2
+  [*] --> Absent
+  Absent --> Pending: request with key; record persisted with planned response before mutation
+  Pending --> Completed: mutation and audit append succeed
+  Pending --> Completed: startup reconciliation finds audit entry or matching session start
+  Pending --> Absent: startup reconciliation finds no mutation applied
+  Completed --> Completed: same caller + tool + key + fingerprint, replay stored response
+  Completed --> Rejected: same caller + tool + key, different fingerprint, invalid_request
+  Rejected --> [*]
+  Absent --> Absent: request without key, action-specific guards still apply

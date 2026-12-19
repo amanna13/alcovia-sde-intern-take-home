@@ -1,0 +1,50 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+  sequence:
+    useMaxWidth: true
+---
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant TD as ToolDispatcher
+  participant AE as ActionExecutor
+  participant IS as IdempotencyService
+  participant AG as ActionGuard
+  participant FS as JsonDataStore
+  participant AS as AuditService
+
+  C->>TD: POST /tools/{action} + optional Idempotency-Key
+  TD->>TD: authenticate caller_id + role
+  TD->>AE: execute(tool, caller, args, key)
+  AE->>AE: acquire StorageLock
+
+  alt Idempotency-Key supplied
+    AE->>IS: validateKey + fingerprint(caller, role, tool, normalized args)
+    IS-->>AE: composite key + SHA-256 fingerprint
+    alt Existing completed record
+      AE->>AE: compare fingerprint
+      alt Fingerprint matches
+        AE-->>C: ok: replay stored response (no mutation, no second audit)
+      else Fingerprint differs
+        AE-->>C: invalid_request
+      end
+    else No record, or pending record reconciled
+      AE->>AG: plan(caller, args)
+      AG-->>AE: PlannedAction(response, mutation, audit entry, rollback)
+      AE->>FS: persist pending idempotency record
+      AE->>FS: apply mutation (atomic sessions.json replacement)
+      AE->>AS: append actions_log.jsonl (fsync)
+      AE->>FS: mark idempotency record completed
+      AE-->>C: ok: response
+    end
+  else No Idempotency-Key
+    AE->>AG: plan(caller, args)
+    AG-->>AE: PlannedAction
+    AE->>FS: apply mutation (atomic replace)
+    AE->>AS: append actions_log.jsonl (fsync)
+    AE-->>C: ok: response
+  end
+
+  AE->>AE: release StorageLock

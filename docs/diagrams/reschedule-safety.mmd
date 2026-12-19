@@ -1,0 +1,33 @@
+---
+config:
+  flowchart:
+    htmlLabels: false
+  sequence:
+    useMaxWidth: true
+---
+flowchart TD
+  A["session_id present"] --> B{"Session exists?"}
+  B -->|No| NF["not_found"]
+  B -->|Yes| C{"Caller authorized for session.student_id?"}
+  C -->|No| FB["forbidden"]
+  C -->|Yes| D{"new_datetime is ISO-8601 with explicit offset?"}
+  D -->|No| IR1["invalid_request"]
+  D -->|Yes| E{"Session status is scheduled?"}
+  E -->|No| IR2["invalid_request: completed / cancelled"]
+  E -->|Yes| F{"Student status is not paused?"}
+  F -->|No| IR3["invalid_request"]
+  F -->|Yes| G{"Session start is after meta.now?"}
+  G -->|No| IR4["invalid_request: past session"]
+  G -->|Yes| H{"new_datetime is after meta.now?"}
+  H -->|No| IR5["invalid_request"]
+  H -->|Yes| I{"new_datetime equals current start?"}
+  I -->|Yes| NOOP["ok: no-op, audit status = noop"]
+  I -->|No| J{"At least 12 hours from meta.now? (F017)"}
+  J -->|No| IR6["invalid_request"]
+  J -->|Yes| K{"Date falls in winter break 30 Dec to 3 Jan? (F016)"}
+  K -->|Yes| IR7["invalid_request"]
+  K -->|No| L{"Fewer than 3 successful reschedules this month? (F017)"}
+  L -->|No| FB2["forbidden"]
+  L -->|Yes| M{"Overlap with student's or mentor's other sessions?"}
+  M -->|Yes| IR8["invalid_request: generic conflict message"]
+  M -->|No| OK["Persist new start in Asia/Kolkata offset, append audit, complete idempotency"]
