@@ -1,17 +1,39 @@
 ---
 config:
-  flowchart:
-    htmlLabels: false
-  sequence:
-    useMaxWidth: true
+  theme: base
+  themeVariables:
+    fontSize: 15px
+    fontFamily: Segoe UI, Arial, sans-serif
 ---
-stateDiagram-v2
-  [*] --> Absent
-  Absent --> Pending: request with key; record persisted with planned response before mutation
-  Pending --> Completed: mutation and audit append succeed
-  Pending --> Completed: startup reconciliation finds audit entry or matching session start
-  Pending --> Absent: startup reconciliation finds no mutation applied
-  Completed --> Completed: same caller + tool + key + fingerprint, replay stored response
-  Completed --> Rejected: same caller + tool + key, different fingerprint, invalid_request
-  Rejected --> [*]
-  Absent --> Absent: request without key, action-specific guards still apply
+flowchart TB
+  Q{"Idempotency-Key supplied?"}
+  Q -->|"No"| NoKey["Run ActionGuard, mutation and audit only<br/>no idempotency record read or written"]
+  Q -->|"Yes"| R{"Record stored for<br/>tool + caller + role + key?"}
+
+  R -->|"No record"| G{"ActionGuard passes?<br/>validation + authorization"}
+  G -->|"No: error returned"| S1["NO RECORD<br/>key not consumed, retry allowed"]
+  G -->|"Yes"| S2["PENDING<br/>write planned response before mutation"]
+
+  S2 --> M{"Mutation and audit append succeed?"}
+  M -->|"Yes"| S3["COMPLETED<br/>response stored for replay"]
+  M -->|"No"| S4["Pending discarded, or kept for recovery<br/>if the mutation may have been applied"]
+
+  R -->|"PENDING: interrupted request"| RC{"Recovery check:<br/>audit line exists or<br/>session start equals new_start?"}
+  RC -->|"Yes"| S5["Append audit if missing<br/>mark COMPLETED"]
+  RC -->|"No: no effect applied"| S6["Discard pending record<br/>NO RECORD, retry allowed"]
+
+  R -->|"COMPLETED"| F{"Retry fingerprint matches?"}
+  F -->|"Yes"| S7["Replay stored response<br/>no mutation, no second audit"]
+  F -->|"No"| S8["invalid_request<br/>record stays COMPLETED"]
+
+  classDef decision fill:#eff6ff,stroke:#2563eb,stroke-width:1.5px,color:#1e3a8a
+  classDef pending fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+  classDef success fill:#dcfce7,stroke:#15803d,stroke-width:1.5px,color:#14532d
+  classDef neutral fill:#e2e8f0,stroke:#475569,stroke-width:1.5px,color:#0f172a
+  classDef error fill:#fee2e2,stroke:#dc2626,stroke-width:1.5px,color:#7f1d1d
+
+  class Q,R,G,M,RC,F decision
+  class S2,S4 pending
+  class S3,S5,S7 success
+  class NoKey,S1,S6 neutral
+  class S8 error

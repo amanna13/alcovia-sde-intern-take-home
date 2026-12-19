@@ -1,5 +1,7 @@
 # Design Decisions
 
+[Back to README](../README.md) · [Test rationale](TESTING.md) · [Diagrams](diagrams)
+
 This document records what was found in the supplied dataset, the rules derived from it, and the reasons behind each implementation choice. The code references point to the classes that enforce the rule.
 
 ## 1. Data inspection
@@ -35,7 +37,7 @@ Every file in `data/` was read before any code was written. Findings and handlin
 
 `AuthorizationService` is the only place that resolves identity and access. Every tool calls `authenticate` first (through `ToolDispatcher`) and then scope-specific checks.
 
-![Authorization decision flow](docs/diagrams/authorization.png)
+![Authorization decision flow](diagrams/authorization.png)
 
 Permission matrix:
 
@@ -58,7 +60,7 @@ Rules:
 
 All three action tools pass through `ActionGuard` (validation and planning), `IdempotencyService`, `ActionExecutor` and `AuditService`.
 
-![Reschedule validation order](docs/diagrams/reschedule-safety.png)
+![Reschedule validation order](diagrams/reschedule-safety.png)
 
 ### Reschedule rules, in evaluation order
 
@@ -102,9 +104,9 @@ Timestamps come from `meta.json.now`. Failed and refused calls write nothing. Re
 
 ## 4. Idempotency
 
-![Action pipeline](docs/diagrams/action-pipeline.png)
+![Action pipeline](diagrams/action-pipeline.png)
 
-![Idempotency lifecycle](docs/diagrams/idempotency-lifecycle.png)
+![Idempotency request flow and record lifecycle](diagrams/idempotency-lifecycle.png)
 
 - Header: `Idempotency-Key`, optional. Allowed form: 1 to 255 characters from `[A-Za-z0-9._:~-]`. Invalid keys return `invalid_request`.
 - Record key: `tool|caller_id|role|key`. The same key used by a different caller or on a different tool is an independent record.
@@ -124,7 +126,7 @@ Timestamps come from `meta.json.now`. Failed and refused calls write nothing. Re
 
 ## 5. Storage
 
-![Storage layout](docs/diagrams/storage-layout.png)
+![Storage layout](diagrams/storage-layout.png)
 
 - `data/` is the supplied dataset and is never written.
 - `store/` holds runtime `*.json`, `actions_log.jsonl`, `idempotency.json` and `.bak` backups. On startup, missing files are seeded from `data/`; existing files are kept so state survives restarts.
