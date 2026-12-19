@@ -22,11 +22,12 @@ JUnit 5, Mockito and MockMvc. 145 test methods. Integration tests start the full
 
 The suite defines what "correct" means for this service: exact replay of every `sample_calls.json` case; the full role/relationship matrix including multi-parent, multi-child and fabricated IDs; timezone and data-normalisation cases; every reschedule refusal and policy limit; idempotency replay, mismatch, scoping, 12/16-thread concurrency and simulated restart; reset, backup recovery and adversarial cases including injection text, internal-note leakage and role/argument manipulation.
 
-**Next step:** [Read the full test rationale and test-by-test coverage in docs/TESTING.md](docs/TESTING.md).
+**Detail Testing Docs:** [Read the full test rationale and test-by-test coverage in docs/TESTING.md](docs/TESTING.md).
 
 ## API
 
-`POST /tools/{tool_name}` with `{"caller_id", "role", "args"}`. Success is `{"ok":true,"data":{...}}`; errors are `{"ok":false,"error":{"code","message"}}` with `forbidden`, `not_found`, `invalid_request` or `needs_clarification`. All handled responses use HTTP 200. Optional `Idempotency-Key` header applies to the three action tools. `GET /tools` lists the eight definitions and JSON Schemas; `POST /reset` restores the dataset and clears logs and idempotency records.
+`POST /tools/{tool_name}` with `{"caller_id", "role", "args"}`. Success is `{"ok":true,"data":{...}}`; errors are `{"ok":false,"error":{"code","message"}}` with `forbidden`, `not_found`, `invalid_request` or `needs_clarification`. All handled responses use HTTP 200. 
+Optional `Idempotency-Key` header applies to the three action tools. `GET /tools` lists the eight definitions and JSON Schemas; `POST /reset` restores the dataset and clears logs and idempotency records.
 
 ```bash
 curl -s -X POST http://localhost:8080/tools/list_sessions -H "Content-Type: application/json" \
@@ -53,4 +54,6 @@ This document records what was found in the supplied dataset, the rules derived 
 - **Idempotency:** header validated (`[A-Za-z0-9._:~-]{1,255}`), scoped by tool + caller + role; SHA-256 fingerprint over caller, role, tool and normalised args (equivalent UTC/+05:30 times match). Pending record is persisted before mutation and completed after audit; retries replay, mismatched reuse returns `invalid_request`, concurrent duplicates execute once, interrupted records reconcile on startup. Failed actions do not consume a key; without a key, identical escalations/feedback are legitimate separate actions.
 - **Storage:** `store/` uses temp file + fsync + atomic rename with `.bak` fallback, one process lock, fsynced JSONL audit appends, deterministic reset from `data/`. Single-process only; no multi-file transaction or exactly-once claim beyond reconciliation.
 
-**Next step:** [Read the full decision log with class references and diagrams in docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md). Diagrams: [docs/diagrams](docs/diagrams) (architecture, action pipeline, authorization, reschedule rules, idempotency lifecycle, storage layout).
+**Detail Decision Choice Docs** [Read the full decision choices with class references and diagrams in docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md). 
+
+*Diagrams:* [docs/diagrams](docs/diagrams) (architecture, action pipeline, authorization, reschedule rules, idempotency lifecycle, storage layout).
