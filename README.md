@@ -10,7 +10,19 @@ Backend tool-execution layer for the Alcovia assistant: eight tools over one RES
 ./mvnw spring-boot:run
 ```
 
-Requires JDK 21 only. Windows: `mvnw.cmd spring-boot:run`. Listens on port 8080 (`PORT=9000 ./mvnw spring-boot:run` to override). `data/` is never modified; runtime state is seeded into `store/` and survives restarts. Tests: `./mvnw test` (145 tests, 0 failures).
+Requires JDK 21 only. Windows: `mvnw.cmd spring-boot:run`. Listens on port 8080 (`PORT=9000 ./mvnw spring-boot:run` to override). `data/` is never modified; runtime state is seeded into `store/` and survives restarts.
+
+### Running tests
+
+```bash
+./mvnw test
+```
+
+JUnit 5, Mockito and MockMvc. 145 test methods. Integration tests start the full Spring context against a test copy of `store/` and reset it before each test through `POST /reset`, so every case is independent.
+
+The suite defines what "correct" means for this service: exact replay of every `sample_calls.json` case; the full role/relationship matrix including multi-parent, multi-child and fabricated IDs; timezone and data-normalisation cases; every reschedule refusal and policy limit; idempotency replay, mismatch, scoping, 12/16-thread concurrency and simulated restart; reset, backup recovery and adversarial cases including injection text, internal-note leakage and role/argument manipulation.
+
+**Next step:** [Read the full test rationale and test-by-test coverage in docs/TESTING.md](docs/TESTING.md).
 
 ## API
 
@@ -29,6 +41,8 @@ Tools: `list_students(name?)`, `get_roadmap(student_id)`, `list_sessions(student
 
 ## Findings, assumptions and decisions
 
+This document records what was found in the supplied dataset, the rules derived from it, and the reasons behind each implementation choice. The code references point to the classes that enforce the rule. The full decision log is attached at [docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md).
+
 - **Clock:** `meta.json.now` (`2026-12-21T10:00:00+05:30`, `Asia/Kolkata`) is the only clock. UTC `Z` starts are compared as instants (`S007` upcoming, `S008` past). Unchanged starts are returned as stored; rescheduled starts use the `meta.json` offset.
 - **Data cleanup:** duplicate `S057` is served once and all copies updated on write; `DD/MM/YYYY` progress dates (`L006`, `L023`, `L042`), lowercase `st003` (`L010`) and padded `ST011` are normalised on read. `S006` is `scheduled` but in the past: classified by time, status not rewritten, not reschedulable.
 - **Privacy:** `internal_note` is never returned (it contains an injected instruction in `S010` and a private note in `S012`). No phone, email, parent list or `logged_by` is exposed.
@@ -39,8 +53,4 @@ Tools: `list_students(name?)`, `get_roadmap(student_id)`, `list_sessions(student
 - **Idempotency:** header validated (`[A-Za-z0-9._:~-]{1,255}`), scoped by tool + caller + role; SHA-256 fingerprint over caller, role, tool and normalised args (equivalent UTC/+05:30 times match). Pending record is persisted before mutation and completed after audit; retries replay, mismatched reuse returns `invalid_request`, concurrent duplicates execute once, interrupted records reconcile on startup. Failed actions do not consume a key; without a key, identical escalations/feedback are legitimate separate actions.
 - **Storage:** `store/` uses temp file + fsync + atomic rename with `.bak` fallback, one process lock, fsynced JSONL audit appends, deterministic reset from `data/`. Single-process only; no multi-file transaction or exactly-once claim beyond reconciliation.
 
-## Tests: how correct was defined
-
-Tests encode the contract and data rules above with JUnit 5, Mockito and MockMvc: exact replay of all `sample_calls.json` cases; full role/relationship matrix with multi-parent, multi-child and fabricated IDs; timezone and normalisation cases; every reschedule refusal and policy limit; idempotency replay, mismatch, scoping, 12/16-thread concurrency and simulated restart; reset, backup recovery and adversarial cases including injection text, internal-note leakage and role/argument manipulation.
-
-Full test rationale: [docs/TESTING.md](docs/TESTING.md). Decision log and diagrams: [docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md), [docs/diagrams](docs/diagrams). Diagrams: architecture, action pipeline, authorization, reschedule rules, idempotency lifecycle, storage layout.
+**Next step:** [Read the full decision log with class references and diagrams in docs/DESIGN_NOTES.md](docs/DESIGN_NOTES.md). Diagrams: [docs/diagrams](docs/diagrams) (architecture, action pipeline, authorization, reschedule rules, idempotency lifecycle, storage layout).
